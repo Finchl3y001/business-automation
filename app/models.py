@@ -54,26 +54,61 @@ class UserResponse(UserBase):
 
 class OrganizationBase(SQLModel):
     name: str
-    created_at: str
+    
 
 class Organization(OrganizationBase, table=True):
     __tablename__ = "organizations"
 
     id: int | None = Field(default = None, primary_key = True)
+    name: str = Field(unique=True, index = True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
 
     users: list["User"] = Relationship(back_populates="organizations", link_model=Membership)
 
-class OrganizationCreate(SQLModel):
-    name: str 
+class OrganizationCreate(OrganizationBase):
+    pass
 
 class OrganizationUpdate(SQLModel):
     name: str | None = None
 
 class OrganizationResponse(OrganizationBase):
-    pass
+    id: int
+    created_at: datetime
 
 
+'''
+from datetime import datetime, timezone
+from sqlmodel import SQLModel, Field, Relationship
 
+class Organization(SQLModel, table=True):
+    __tablename__ = "organizations"
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(unique=True, index=True)
+    
+    # --- New Core Fields ---
+    #Identity and routing
+    slug: str = Field(unique=True, index=True) # url friendly version of the name eg acme-corp
+    logo_url: str | None = Field(default=None) # link to the org's branding assetr stored in cloud storage eg AWS S3
+    
+    #Multi tenancy and access control
+    domain: str | None = Field(default=None, index=True) # corporate email domain eg @acme.com
+    is_active: bool = Field(default=True) # can be used to lock out associated users without deleting data
+    
+    #Subscription and billing(SaaS frameworks)
+    plan_tier: str = Field(default="free") # e.g., free, pro, enterprise
+    stripe_customer_id: str | None = Field(default=None, index=True)
+    
+    # --- Lifecycle & Audit ---
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column_kwargs={"onupdate": lambda: datetime.now(timezone.utc)} # Auto-updates on database write
+    )
+
+    users: list["User"] = Relationship(back_populates="organizations", link_model=Membership)
+
+'''
 
 '''
 ## Another way to write the database models: Note the diff in the link model (Membership)

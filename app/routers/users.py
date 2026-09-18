@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Depends, status, APIRouter
 from sqlmodel import SQLModel, Session, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from ..models import UserCreate, UserResponse, Membership, OrganizationCreate, OrganizationResponse, User
+from ..models import UserCreate, UserResponse, User
 from ..database import sync_session, async_session
 from pwdlib import PasswordHash
 import jwt
