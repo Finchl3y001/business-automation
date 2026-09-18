@@ -1,6 +1,6 @@
 from sqlmodel import SQLModel, Field, Relationship
 from pydantic import EmailStr
-#from datetime import datetime
+from datetime import datetime, timezone
 
 class MembershipBase(SQLModel):
     role: str # admin, user, member
@@ -14,28 +14,31 @@ class Membership(MembershipBase, table=True):
     user_id: int = Field(default=None, foreign_key="users.id")
     organization_id: int = Field(default=None, foreign_key="organizations.id")
 
-    created_at: str
-    #created_at: datetime = Field(default_factory=datetime.utcnow)
+    #created_at: str
+    created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
 class UserBase(SQLModel):
     username: str
     email: EmailStr
-    #created_at: str
-
 
 class User(UserBase, table = True):
     __tablename__ = "users"
 
     id: int | None = Field(default = None, primary_key = True)
+    #DB level unique constraints
+    username: str = Field(unique=True, index=True)
+    email: EmailStr = Field(unique=True, index=True)
     password: str
-    #password_hash: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+   #created_at: datetime = Field(default_factory=datetime.utcnow)
 
     organizations: list["Organization"] = Relationship(back_populates="users", link_model=Membership)
 
 class UserCreate(SQLModel):
-    username: str = Field(..., unique=True, min_length=3, max_length=50)
-    email: EmailStr = Field(unique=True, index=True)
+    #app level validation rules belong here
+    username: str = Field(..., min_length=3, max_length=50)
+    email: EmailStr 
     password: str = Field(..., min_length=8)
 
 class UserUpdate(SQLModel):
@@ -44,7 +47,8 @@ class UserUpdate(SQLModel):
     password: str | None = Field(default=None, min_length=8)
 
 class UserResponse(UserBase):
-    pass    
+    id: int
+    created_at: datetime
 
 
 
