@@ -76,8 +76,10 @@ class Organization(OrganizationBase, table=True):
 
     id: int | None = Field(default = None, primary_key = True)
     name: str = Field(unique=True, index = True)
-    #More recommended format for created_at
+    #More recommended format for created_at(deprecated tho)
     created_at: datetime = Field(default_factory=datetime.utcnow)
+    # Mimics the deprecated version without throwing errors
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
     users: list["User"] = Relationship(back_populates="organizations", link_model=Membership)
 
