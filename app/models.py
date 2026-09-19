@@ -18,6 +18,21 @@ class Membership(MembershipBase, table=True):
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class MembershipCreate(SQLModel):
+    user_id: int
+    organization_id: int
+    role: str = Field(default="member", description="admin, user, member")
+
+class MembershipUpdate(SQLModel):
+    role: str | None = None
+
+class MembershipResponse(MembershipBase):
+    id: int
+    user_id: int
+    organization_id: int
+    created_at: datetime
+
+
 class UserBase(SQLModel):
     username: str
     email: EmailStr
@@ -61,6 +76,7 @@ class Organization(OrganizationBase, table=True):
 
     id: int | None = Field(default = None, primary_key = True)
     name: str = Field(unique=True, index = True)
+    #More recommended format for created_at
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
     users: list["User"] = Relationship(back_populates="organizations", link_model=Membership)

@@ -58,8 +58,6 @@ async def get_users(session : AsyncSession = Depends(async_session)):
     
     return user_results
 
-# add the password hashing
-# check for the uniqueness of username and email
 
 '''
 #The issue with this code block is that it causes missing IDs

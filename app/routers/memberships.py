@@ -1,0 +1,56 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlmodel import Session, select
+from ..database import sync_session
+from ..models import Membership, MembershipCreate, MembershipResponse, MembershipUpdate, User, Organization
+
+router = APIRouter(prefix="/memberships", tags=["Memberships"])
+
+@router.get("", response_model=list[MembershipResponse])
+def get_organization_members(org_id: int, session: Session = Depends(sync_session)):
+    statement = select(Membership).where(Membership.organization_id == org_id)
+    results = session.exec(statement).all()
+
+    return results
+
+@router.post("", response_model = MembershipResponse)
+def add_user_to_organization(membership: MembershipCreate, session: Session = Depends(sync_session)):
+    #Verify User exists
+    user = session.get(User, membership.user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User ID does not exist")
+
+    #Verify Organization exists
+    org = session.get(Organization, membership.organization_id)
+    if not org:
+        raise HTTPException(status_code=404, detail="Organization ID does not exist")
+
+    #Check for existing membership
+    statement = select(Membership).where(Membership.user_id == membership.user_id, Membership.organization_id == membership.organization_id)
+    existing_membership = session.exec(statement).first()
+    if existing_membership:
+        raise HTTPException(status_code=400, detail="The assigned membership already exists")
+    
+    #accepted_role = membership.role == "user" or membership.role == "member"
+    allowed_roles = {"admin","user", "member"}
+    #if not accepted_role:
+    if membership.role not in allowed_roles:
+        raise HTTPException(status_code=400, detail=f"Invalid role '{membership.role}': Valid roles are:admin, user or member")
+
+   
+    db_membership = Membership.model_validate(membership)
+    session.add(db_membership)
+    session.commit()
+    session.refresh(db_membership)
+
+    return db_membership
+
+
+'''
+#This is a cross-join(Cartesian product) - causes massive performance issues, wrong results or DB errors
+#check existing user and org
+statement = select(Membership).where((User.id == membership.user_id) & (Organization.id == membership.organization_id))
+existing_user_org = session.exec(statement).first()
+if not existing_user_org:
+    raise HTTPException(status_code=400, detail="The organization id or user id provided doesn't exist in the DB")
+
+'''

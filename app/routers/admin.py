@@ -19,3 +19,6 @@ def delete_org(org_name, session: Session = Depends(sync_session)):
 
         return {"Message": "Organization successfully deleted"} 
     return {"Message": "Organization doesn't exist in db"}
+
+
+#Implement an endpoint where the admin can assign admin privileges to org's users
