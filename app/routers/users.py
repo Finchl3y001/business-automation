@@ -19,7 +19,7 @@ router =APIRouter(tags=["Users"])
 
 
 @router.post("/users", response_model=UserResponse)
-def create_user(user: UserCreate, session: Session = Depends(sync_session)):
+def register_user(user: UserCreate, session: Session = Depends(sync_session)):
         statement = select(User).where((User.email == user.email) | (User.username == user.username))
         existing_user = session.exec(statement).first()
 
