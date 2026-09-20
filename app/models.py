@@ -93,6 +93,10 @@ class OrganizationResponse(OrganizationBase):
     id: int
     created_at: datetime
 
+class TokenResponse(SQLModel):
+    access_token: str
+    token_type: str = "bearer"
+
 
 '''
 from datetime import datetime, timezone

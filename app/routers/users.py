@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, status, APIRouter
+from fastapi import FastAPI, Depends, status, APIRouter, HTTPException, Response, Cookie
 from sqlmodel import SQLModel, Session, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import UserCreate, UserResponse, User
@@ -8,19 +8,17 @@ import jwt
 from jwt.exceptions import InvalidTokenError
 from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from sqlalchemy.exc import IntegrityError
-
-pass_hash = PasswordHash.recommended()
-
-def hash_password(password: str):
-    return pass_hash.hash(password)
-
-def verify_password(plain_pwd: str, hashed_pwd: str):
-    return pass_hash.verify(plain_pwd, hashed_pwd)
-
-router =APIRouter(tags=["Users"], prefix="/users")
+from ..core.security import hash_password, verify_password, create_access_token, oauth2_scheme, create_refresh_token, REFRESH_TOKEN_EXPIRE_DAYS, SECRET_KEY, REFRESH_SECRET_KEY, ALGORITHM
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from typing import Annotated
+from ..models import TokenResponse
+from typing import Dict
 
 
-@router.post("", response_model=UserResponse)
+router =APIRouter(tags=["Users"])
+
+
+@router.post("/users", response_model=UserResponse)
 def create_user(user: UserCreate, session: Session = Depends(sync_session)):
         statement = select(User).where((User.email == user.email) | (User.username == user.username))
         existing_user = session.exec(statement).first()
@@ -50,8 +48,85 @@ def create_user(user: UserCreate, session: Session = Depends(sync_session)):
 
         return db_user
 
-@router.get("", response_model=list[UserResponse])
-async def get_users(session : AsyncSession = Depends(async_session)):
+
+@router.post("/login", response_model = TokenResponse)
+def login(response: Response, form_data: Annotated[OAuth2PasswordRequestForm, Depends()] , session: Session = Depends(sync_session) ):
+    credentials_exception = HTTPException(
+        status_code = status.HTTP_401_UNAUTHORIZED,
+        detail = "Incorrect username or password",
+        headers = {"www-Authenticate": "Bearer"}
+    )
+    user = session.exec(select(User).where(User.username == form_data.username)).first()
+    if not user:
+        raise credentials_exception
+    
+    valid_pass = verify_password(form_data.password, user.password)
+    if not valid_pass:
+        raise credentials_exception
+
+    user_data = {"sub": user.username}
+
+    access_token = create_access_token(user_data)
+    refresh_token = create_refresh_token(user_data)
+
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,        # Prevents JavaScript from reading the cookie (protects against XSS)
+        secure=True,          # Ensures the cookie is only sent over HTTPS
+        samesite="lax",       # Protects against CSRF attacks
+        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60, # Expire time in seconds
+    )
+
+    return {
+        "access_token" : refresh_token,
+        "token_type" : "bearer"
+    }
+
+
+@router.post("/token/refresh")
+def refresh_access_token(refresh_token: str = Cookie(None)) -> Dict[str, str]:
+    """
+    Refresh endpoint.
+    Extracts the refresh token from the secure cookie, validates it,
+    and returns a brand-new short-lived access token.
+    """
+    if not refresh_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token missing from cookies"
+        )
+        
+    try:
+        payload = jwt.decode(refresh_token, REFRESH_SECRET_KEY, algorithms=[ALGORITHM])
+
+        if payload.get("type") != 'refresh':
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, 
+                detail="Invalid token type"
+            )
+
+        username = payload.get("sub")
+        #also incorporate confirming that the user exists in the db
+        if username is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, 
+                detail="Invalid token payload"
+            )
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token has expired. Please log in again."
+        )
+
+    new_access_token = create_access_token(data={"sub": username})
+    
+    return {"access_token": new_access_token, "token_type": "bearer"}
+
+
+
+@router.get("/users", response_model=list[UserResponse])
+async def get_users(token: Annotated[str, Depends(oauth2_scheme)], session : AsyncSession = Depends(async_session)):
     statement = select(User)
     results = await session.execute(statement)
     user_results = results.scalars().all()
