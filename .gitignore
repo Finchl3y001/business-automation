@@ -8,3 +8,13 @@ wheels/
 
 # Virtual environments
 .venv
+
+.env
+
+# 🚀 Recommended additions:
+.vscode/            
+# Hides your local VS Code workspace settings
+.pytest_cache/      
+# Hides temporary files generated when running automated tests
+.mypy_cache/        
+# Hides temporary files if you use Mypy type-checking

@@ -8,11 +8,12 @@ import jwt
 from jwt.exceptions import InvalidTokenError
 from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from sqlalchemy.exc import IntegrityError
-from ..core.security import hash_password, verify_password, create_access_token, oauth2_scheme, create_refresh_token, REFRESH_TOKEN_EXPIRE_DAYS, SECRET_KEY, REFRESH_SECRET_KEY, ALGORITHM
+from ..core.security import hash_password, verify_password, create_access_token, oauth2_scheme, create_refresh_token
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from typing import Annotated
 from ..models import TokenResponse
 from typing import Dict
+from ..config import Settings, get_settings
 
 
 router =APIRouter(tags=["Users"])
@@ -50,11 +51,16 @@ def register_user(user: UserCreate, session: Session = Depends(sync_session)):
 
 
 @router.post("/login", response_model = TokenResponse)
-def login(response: Response, form_data: Annotated[OAuth2PasswordRequestForm, Depends()] , session: Session = Depends(sync_session) ):
+def login(
+    response: Response, 
+    settings: Annotated[Settings, Depends(get_settings)],
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()], 
+    session: Session = Depends(sync_session) ):
+    
     credentials_exception = HTTPException(
         status_code = status.HTTP_401_UNAUTHORIZED,
         detail = "Incorrect username or password",
-        headers = {"www-Authenticate": "Bearer"}
+        headers = {"WWW-Authenticate": "Bearer"}
     )
     user = session.exec(select(User).where(User.username == form_data.username)).first()
     if not user:
@@ -66,8 +72,8 @@ def login(response: Response, form_data: Annotated[OAuth2PasswordRequestForm, De
 
     user_data = {"sub": user.username}
 
-    access_token = create_access_token(user_data)
-    refresh_token = create_refresh_token(user_data)
+    access_token = create_access_token(user_data, settings)
+    refresh_token = create_refresh_token(user_data, settings)
 
     response.set_cookie(
         key="refresh_token",
@@ -75,17 +81,17 @@ def login(response: Response, form_data: Annotated[OAuth2PasswordRequestForm, De
         httponly=True,        # Prevents JavaScript from reading the cookie (protects against XSS)
         secure=True,          # Ensures the cookie is only sent over HTTPS
         samesite="lax",       # Protects against CSRF attacks
-        max_age=REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60, # Expire time in seconds
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60, # Expire time in seconds
     )
 
     return {
-        "access_token" : refresh_token,
+        "access_token" : access_token,
         "token_type" : "bearer"
     }
 
 
 @router.post("/token/refresh")
-def refresh_access_token(refresh_token: str = Cookie(None)) -> Dict[str, str]:
+def refresh_access_token(settings: Annotated[Settings, Depends(get_settings)], refresh_token: str = Cookie(None)) -> Dict[str, str]:
     """
     Refresh endpoint.
     Extracts the refresh token from the secure cookie, validates it,
@@ -98,7 +104,7 @@ def refresh_access_token(refresh_token: str = Cookie(None)) -> Dict[str, str]:
         )
         
     try:
-        payload = jwt.decode(refresh_token, REFRESH_SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(refresh_token, settings.REFRESH_SECRET_KEY, algorithms=[settings.ALGORITHM])
 
         if payload.get("type") != 'refresh':
             raise HTTPException(
