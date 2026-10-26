@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlmodel import Session, select
 
-from ..config import Settings, get_settings
+from ..core.config import Settings, get_settings
 from ..core.security import (
         create_access_token,
         create_refresh_token,
@@ -104,7 +104,7 @@ def refresh_access_token(settings: Annotated[Settings, Depends(get_settings)], r
         )
         
     try:
-        payload = jwt.decode(refresh_token, settings.REFRESH_SECRET_KEY, algorithms=[settings.ALGORITHM])
+        payload = jwt.decode(refresh_token, settings.REFRESH_SECRET_KEY.get_secret_value(), algorithms=[settings.ALGORITHM])
 
         if payload.get("type") != 'refresh':
             raise HTTPException(
@@ -125,6 +125,18 @@ def refresh_access_token(settings: Annotated[Settings, Depends(get_settings)], r
             detail="Refresh token has expired. Please log in again."
         )
 
-    new_access_token = create_access_token(data={"sub": username})
+    new_access_token = create_access_token(data={"sub": username}, settings=settings)
     
     return {"access_token": new_access_token, "token_type": "bearer"}
+
+@router.post("/logout")
+def logout(response: Response):
+    response.delete_cookie(
+        key = "refresh_token",
+        path =  "/",
+        httponly=True,
+        secure=True,
+        samesite="lax",  
+    )
+
+    return {"Message": "Logged out successfully!"}
