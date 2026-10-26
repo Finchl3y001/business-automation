@@ -19,7 +19,7 @@ from ..models import TokenResponse, User, UserCreate, UserResponse
 router = APIRouter(tags=["Authentication"])
 
 
-@router.post("/users", response_model=UserResponse)
+@router.post("/register", response_model=UserResponse)
 def register_user(user: UserCreate, session: Session = Depends(sync_session)):
         statement = select(User).where((User.email == user.email) | (User.username == user.username))
         existing_user = session.exec(statement).first()
