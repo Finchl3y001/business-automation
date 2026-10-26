@@ -1,7 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
+
 from ..database import sync_session
-from ..models import Membership, MembershipCreate, MembershipResponse, MembershipUpdate, User, Organization
+from ..models import (
+    Membership,
+    MembershipCreate,
+    MembershipResponse,
+    MembershipUpdate,
+    Organization,
+    User,
+)
 
 router = APIRouter(prefix="/memberships", tags=["Memberships"])
 
@@ -61,17 +69,6 @@ def update_membership_role(membership_id: int, payload: MembershipUpdate, sessio
     session.commit()
     session.refresh(db_membership)
     return db_membership
-
-
-@router.delete("/{membership_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_user_from_organization(membership_id: int, session: Session = Depends(sync_session)):
-    db_membership = session.get(Membership, membership_id)
-    if not db_membership:
-        raise HTTPException(status_code=404, detail="Membership record not found")
-    
-    session.delete(db_membership)
-    session.commit()
-    return None
 
 #try to return username instead of the user ID
 

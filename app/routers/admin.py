@@ -1,10 +1,9 @@
-from fastapi import FastAPI, Depends, status, APIRouter
-from sqlalchemy.ext.asyncio import AsyncSession
-from ..models import OrganizationCreate, OrganizationResponse, Organization
-from ..database import sync_session, async_session
-from sqlmodel import select, Session
-from fastapi.exceptions import RequestValidationError
-from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlmodel import Session, select
+
+from ..database import sync_session
+from ..models import Membership, Organization
 
 router =APIRouter(tags=["Admin"])
 
@@ -20,5 +19,14 @@ def delete_org(org_name, session: Session = Depends(sync_session)):
         return {"Message": "Organization successfully deleted"} 
     return {"Message": "Organization doesn't exist in db"}
 
+
+@router.delete("/{membership_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_user_from_organization(membership_id: int, session: Session = Depends(sync_session)):
+    db_membership = session.get(Membership, membership_id)
+    if not db_membership:
+        raise HTTPException(status_code=404, detail="Membership record not found")
+    
+    session.delete(db_membership)
+    session.commit()
 
 #Implement an endpoint where the admin can assign admin privileges to org's users

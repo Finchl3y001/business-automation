@@ -1,6 +1,7 @@
 from fastapi import FastAPI
+
 from .database import lifespan
-from .routers import users, organizations,admin, memberships
+from .routers import memberships, organizations, users
 
 app = FastAPI(lifespan=lifespan, title="Business Automation API")
 

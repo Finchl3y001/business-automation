@@ -1,7 +1,8 @@
-from sqlmodel import SQLModel, Session, create_engine
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlmodel import Session, SQLModel, create_engine
 
 SYNC_URL = "xxy"
 ASYNC_URL = "xxy"

@@ -1,17 +1,10 @@
+from datetime import UTC, datetime, timedelta
+
 import jwt
-from jwt.exceptions import InvalidTokenError
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from fastapi import Depends, HTTPException, status
-from sqlmodel import select, Session
+from fastapi.security import OAuth2PasswordBearer
 from pwdlib import PasswordHash
-from datetime import datetime, timedelta, timezone
-from typing import Annotated
 
-from ..database import sync_session
-from ..routers import users
-from ..models import User
-from ..config import Settings, get_settings
-
+from ..config import Settings
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
 
@@ -27,23 +20,15 @@ def verify_password(plain_pwd: str, hashed_pwd: str):
 def create_access_token(data: dict, settings: Settings):
     to_encode = data.copy()
     #expire = datetime.utcnow() + timedelta(minutes = ACCESS_TOKEN_EXPIRE_MINUTES)
-    expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    expire = datetime.now(UTC) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire, "type": "access"})
 
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 def create_refresh_token(data: dict, settings:Settings):
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    expire = datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     to_encode.update({"exp": expire, "type": "refresh"})
 
     return jwt.encode(to_encode, settings.REFRESH_SECRET_KEY, algorithm=settings.ALGORITHM)
 
-
-#eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzdHJpbmciLCJleHAiOjE3ODk4OTYzODB9.kCZ2sv9Toj0gzfFUSNtakPKLr9699Sd1UWhj71A-S5w
-#eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzdHJpbmciLCJleHAiOjE3ODk4OTY5MTksInR5cGUiOiJhY2Nlc3MifQ.mxxsqJt7mFHjGqAzoo7x6KpNq7TZmJIXQWZBNdy6-yM
-
-#refresh_token
-#eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzdHJpbmciLCJleHAiOjE3OTA1MDM4NjYsInR5cGUiOiJyZWZyZXNoIn0.nL4tZVRoaW7jJztiF1HbF0WorW9L8bJShNUMyhwDn4Y
-#access_token
-#eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzdHJpbmciLCJleHAiOjE3ODk5MDA4OTMsInR5cGUiOiJhY2Nlc3MifQ.39N3cV6J7RteQ5PjKQccw4516YOR4hHuiR7-mPSaSQ4

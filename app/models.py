@@ -1,6 +1,8 @@
-from sqlmodel import SQLModel, Field, Relationship
+from datetime import UTC, datetime
+
 from pydantic import EmailStr
-from datetime import datetime, timezone
+from sqlmodel import Field, Relationship, SQLModel
+
 
 class MembershipBase(SQLModel):
     role: str # admin, user, member
@@ -45,7 +47,7 @@ class User(UserBase, table = True):
     username: str = Field(unique=True, index=True)
     email: EmailStr = Field(unique=True, index=True)
     password: str
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
    #created_at: datetime = Field(default_factory=datetime.utcnow)
 
     organizations: list["Organization"] = Relationship(back_populates="users", link_model=Membership)
@@ -79,7 +81,7 @@ class Organization(OrganizationBase, table=True):
     #More recommended format for created_at(deprecated tho)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     # Mimics the deprecated version without throwing errors
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None))
 
     users: list["User"] = Relationship(back_populates="organizations", link_model=Membership)
 
