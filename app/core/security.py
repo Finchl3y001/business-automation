@@ -1,6 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
 import jwt
+import hashlib
+import secrets
 from fastapi.security import OAuth2PasswordBearer
 from pwdlib import PasswordHash
 
@@ -32,3 +34,13 @@ def create_refresh_token(data: dict, settings:Settings):
 
     return jwt.encode(to_encode, settings.REFRESH_SECRET_KEY.get_secret_value(), algorithm=settings.ALGORITHM)
 
+def generate_reset_token() -> tuple[str, str]:
+    """Generates a raw token to send to the user, and a hash to save in the DB."""
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+    return raw_token, token_hash
+
+# the func is valid and not redundant coz we cannot un-hash / decrypt a hash
+def hash_token(raw_token: str) -> str:
+    """Hashes the user-provided token to look it up in the database."""
+    return hashlib.sha256(raw_token.encode()).hexdigest()

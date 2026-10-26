@@ -1,4 +1,5 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+import secrets
 
 from pydantic import EmailStr
 from sqlmodel import Field, Relationship, SQLModel
@@ -99,6 +100,15 @@ class TokenResponse(SQLModel):
     access_token: str
     token_type: str = "bearer"
 
+
+class PasswordResetToken(SQLModel, table = True):
+    __tablename__ = "password_reset_tokens"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index = True)
+    token_hash: str = Field(unique=True, index=True)
+    expires_at: datetime
+    used: bool = Field(default=False)
 
 '''
 from datetime import datetime, timezone

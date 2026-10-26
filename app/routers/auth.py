@@ -1,10 +1,11 @@
 from typing import Annotated
 
 import jwt
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status, BackgroundTasks
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlmodel import Session, select
+from datetime import datetime, timedelta, UTC
 
 from ..core.config import Settings, get_settings
 from ..core.security import (
@@ -12,9 +13,12 @@ from ..core.security import (
         create_refresh_token,
         hash_password,
         verify_password,
+        generate_reset_token,
+        hash_token
 )
 from ..database import sync_session
-from ..models import TokenResponse, User, UserCreate, UserResponse
+from ..models import TokenResponse, User, UserCreate, UserResponse, PasswordResetToken
+from ..services.email_utils import send_reset_email_task
 
 router = APIRouter(tags=["Authentication"])
 
@@ -140,3 +144,73 @@ def logout(response: Response):
     )
 
     return {"Message": "Logged out successfully!"}
+
+@router.post("/password-reset/request")
+def request_password_reset(
+    email: str, 
+    background_tasks: BackgroundTasks,  # 1. Inject BackgroundTasks here
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Session = Depends(sync_session)
+):
+    user = session.exec(select(User).where(User.email == email)).first()
+    
+    if not user:
+        return {"message": "If the email exists, a reset link has been sent."}
+
+    raw_token, token_hash = generate_reset_token()
+    expires_at = datetime.now(UTC) + timedelta(minutes=15)
+
+    reset_entry = PasswordResetToken(user_id=user.id, token_hash=token_hash, expires_at=expires_at)
+    session.add(reset_entry)
+    session.commit()
+
+    reset_link = f"https://yourfrontend.com{raw_token}"
+
+    # 2. Add the email function to FastAPI's background runner queue
+    #    Pass the function name first, followed by its required arguments
+    background_tasks.add_task(send_reset_email_task, email, reset_link, settings)
+
+    # 3. The API responds instantly. The user doesn't wait for SMTP network delays.
+    return {"message": "If the email exists, a reset link has been sent."}
+
+
+from pydantic import BaseModel, Field
+
+class ResetPasswordSchema(BaseModel):
+    token: str
+    new_password: str = Field(..., min_length=8)
+
+@router.post("/password-reset/confirm")
+def confirm_password_reset(data: ResetPasswordSchema, session: Session = Depends(sync_session)):
+    # 1. Hash the incoming token to match it against our database records
+    incoming_hash = hash_token(data.token)
+    
+    # 2. Query the token record
+    statement = select(PasswordResetToken).where(PasswordResetToken.token_hash == incoming_hash)
+    token_record = session.exec(statement).first()
+
+    # 3. Validation: Check if it exists, is expired, or was already used
+    if not token_record or token_record.used:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired token.")
+        
+    if datetime.now(UTC) > token_record.expires_at.replace(tzinfo=UTC):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired token.")
+
+    # 4. Get the user and update the password
+    user = session.get(User, token_record.user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    user.password = hash_password(data.new_password)  # Using your hash_password utility
+    
+    # 5. Enforce SINGLE-USE behavior (Mark token as used)
+    token_record.used = True
+    
+    # 6. Optional: Invalidate all other pending tokens for this user for safety
+    # session.exec(update(PasswordResetToken).where(PasswordResetToken.user_id == user.id).values(used=True))
+
+    session.add(user)
+    session.add(token_record)
+    session.commit()
+
+    return {"message": "Password has been successfully reset."}
