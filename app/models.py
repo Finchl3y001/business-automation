@@ -51,6 +51,8 @@ class User(UserBase, table = True):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
    #created_at: datetime = Field(default_factory=datetime.utcnow)
 
+    is_verified: bool = Field(default=False)
+
     organizations: list["Organization"] = Relationship(back_populates="users", link_model=Membership)
 
 class UserCreate(SQLModel):

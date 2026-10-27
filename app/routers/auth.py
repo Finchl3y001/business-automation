@@ -74,6 +74,13 @@ def login(
     if not valid_pass:
         raise credentials_exception
 
+    if not user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please verify your email address before logging in."
+        )
+
+
     user_data = {"sub": user.username}
 
     access_token = create_access_token(user_data, settings)
