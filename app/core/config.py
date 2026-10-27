@@ -13,6 +13,14 @@ class Settings(BaseSettings):
     SYNC_URL: str
     ASYNC_URL: str
 
+    # SMTP Configuration
+    EMAIL_FROM: str
+    SMTP_HOST: str
+    SMTP_PORT: int     
+    SMTP_STARTTLS: bool
+    SMTP_USER: str
+    SMTP_PASSWORD: str    
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 #Used lru_cache so the file is read once from disk instead of on every request
