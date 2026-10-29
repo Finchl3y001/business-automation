@@ -1,11 +1,18 @@
 from typing import Annotated
 
 import jwt
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status, BackgroundTasks
+from sqlalchemy import update
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status, BackgroundTasks, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlmodel import Session, select
 from datetime import datetime, timedelta, UTC
+
+#--Rate limiting setup--
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 
 from ..core.config import Settings, get_settings
 from ..core.security import (
@@ -17,14 +24,23 @@ from ..core.security import (
         hash_token
 )
 from ..database import sync_session
-from ..models import TokenResponse, User, UserCreate, UserResponse, PasswordResetToken
+from ..models import TokenResponse, User, UserCreate, UserResponse, PasswordResetToken, ResetPasswordSchema
 from ..services.email_utils import send_reset_email_task
+
+# For testing locally, the default in-memory storage works fine. 
+# When deploying to production (e.g., behind multiple server instances or containers), change your initializer to point to Redis so your rate limits sync globally across all running instances
+#limiter = Limiter(key_func=get_remote_address, storage_uri="redis://localhost:6379")
+limiter = Limiter(key_func=get_remote_address)
 
 router = APIRouter(tags=["Authentication"])
 
 
 @router.post("/register", response_model=UserResponse)
-def register_user(user: UserCreate, session: Session = Depends(sync_session)):
+@limiter.limit("5/minute")  # Limit registration attempts to protect against spam bots
+def register_user(
+    request: Request,
+    user: UserCreate,
+    session: Session = Depends(sync_session)):
         statement = select(User).where((User.email == user.email) | (User.username == user.username))
         existing_user = session.exec(statement).first()
 
@@ -41,6 +57,7 @@ def register_user(user: UserCreate, session: Session = Depends(sync_session)):
             ])
         db_user = User.model_validate(user)
         db_user.password = hash_password(user.password)
+        db_user.is_active = True 
         
         #Method 2 
         #user_data = user.model_dump(exclude={"password"})
@@ -55,7 +72,9 @@ def register_user(user: UserCreate, session: Session = Depends(sync_session)):
 
 
 @router.post("/login", response_model = TokenResponse)
+@limiter.limit("5/minute")  # Limit login requests to block brute-force attacks
 def login(
+    request: Request,# Slowapi requires the request parameter to be present
     response: Response, 
     settings: Annotated[Settings, Depends(get_settings)],
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()], 
@@ -73,6 +92,13 @@ def login(
     valid_pass = verify_password(form_data.password, user.password)
     if not valid_pass:
         raise credentials_exception
+
+    # Safe Deactivation Check: Block deactivated accounts instantly
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account has been deactivated. Please contact support."
+        )
 
     if not user.is_verified:
         raise HTTPException(
@@ -102,7 +128,7 @@ def login(
 
 
 @router.post("/token/refresh")
-def refresh_access_token(settings: Annotated[Settings, Depends(get_settings)], refresh_token: str = Cookie(None)) -> dict[str, str]:
+def refresh_access_token(settings: Annotated[Settings, Depends(get_settings)], session: Session = Depends(sync_session), refresh_token: str = Cookie(None)) -> dict[str, str]:
     """
     Refresh endpoint.
     Extracts the refresh token from the secure cookie, validates it,
@@ -124,7 +150,7 @@ def refresh_access_token(settings: Annotated[Settings, Depends(get_settings)], r
             )
 
         username = payload.get("sub")
-        #also incorporate confirming that the user exists in the db
+
         if username is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED, 
@@ -135,6 +161,17 @@ def refresh_access_token(settings: Annotated[Settings, Depends(get_settings)], r
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Refresh token has expired. Please log in again."
         )
+
+    user = session.exec(select(User).where(User.username == username)).first()
+
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is deactivated. Token refresh denied."
+        )        
 
     new_access_token = create_access_token(data={"sub": username}, settings=settings)
     
@@ -153,17 +190,22 @@ def logout(response: Response):
     return {"Message": "Logged out successfully!"}
 
 @router.post("/password-reset/request")
+@limiter.limit("3/hour") # Restrict password reset spamming
 def request_password_reset(
+    request: Request,
     email: str, 
-    background_tasks: BackgroundTasks,  # 1. Inject BackgroundTasks here
+    background_tasks: BackgroundTasks, 
     settings: Annotated[Settings, Depends(get_settings)],
     session: Session = Depends(sync_session)
 ):
     user = session.exec(select(User).where(User.email == email)).first()
     
-    if not user:
-        return {"message": "If the email exists, a reset link has been sent."}
-
+    # Generic message prevents user enumeration attacks
+    generic_response = {"message": "If the email exists, a reset link has been sent."}
+    
+    if not user or not user.is_active:
+        return generic_response
+    
     raw_token, token_hash = generate_reset_token()
     expires_at = datetime.now(UTC) + timedelta(minutes=15)
 
@@ -181,14 +223,12 @@ def request_password_reset(
     return {"message": "If the email exists, a reset link has been sent."}
 
 
-from pydantic import BaseModel, Field
-
-class ResetPasswordSchema(BaseModel):
-    token: str
-    new_password: str = Field(..., min_length=8)
-
 @router.post("/password-reset/confirm")
-def confirm_password_reset(data: ResetPasswordSchema, session: Session = Depends(sync_session)):
+@limiter.limit("5/minute")
+def confirm_password_reset(
+    request: Request,
+    data: ResetPasswordSchema, 
+    session: Session = Depends(sync_session)):
     # 1. Hash the incoming token to match it against our database records
     incoming_hash = hash_token(data.token)
     
@@ -208,16 +248,54 @@ def confirm_password_reset(data: ResetPasswordSchema, session: Session = Depends
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, 
+            detail="Cannot reset password for a deactivated account."
+        )
+
     user.password = hash_password(data.new_password)  # Using your hash_password utility
     
     # 5. Enforce SINGLE-USE behavior (Mark token as used)
     token_record.used = True
     
-    # 6. Optional: Invalidate all other pending tokens for this user for safety
-    # session.exec(update(PasswordResetToken).where(PasswordResetToken.user_id == user.id).values(used=True))
+    # Safely clears out other active links requested by this specific user
+    session.exec(update(PasswordResetToken).where(PasswordResetToken.user_id == user.id).values(used=True))
 
     session.add(user)
     session.add(token_record)
     session.commit()
 
     return {"message": "Password has been successfully reset."}
+
+@router.post("/deactivate")
+def deactivate_account(
+    response: Response,
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()], 
+    session: Session = Depends(sync_session)
+    ):
+    """Safely deactivates an account. Requires verification of user credentials before taking action."""
+
+    user = session.exec(select(User).where(User.username == form_data.username))
+
+    if not user or not verify_password(form_data.password, user.password):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
+                            detail="Invalid credentials. Cannot deactivate account")
+
+    if not user.is_active:
+        return {"message": "Account is already inactive"}
+
+    #Flip active status flag
+    user.is_active = False
+    session.add(user)
+    session.commit()
+
+    response.delete_cookie(
+        key="refresh_token",
+        path="/",
+        httponly=True,
+        secure=True,
+        samesite="lax",        
+    )
+
+    return {"message": "Account successfully deactivated. All active sessions terminated"}

@@ -52,6 +52,7 @@ class User(UserBase, table = True):
    #created_at: datetime = Field(default_factory=datetime.utcnow)
 
     is_verified: bool = Field(default=False)
+    is_active: bool = Field(default=True)
 
     organizations: list["Organization"] = Relationship(back_populates="users", link_model=Membership)
 
@@ -111,6 +112,10 @@ class PasswordResetToken(SQLModel, table = True):
     token_hash: str = Field(unique=True, index=True)
     expires_at: datetime
     used: bool = Field(default=False)
+
+class ResetPasswordSchema(SQLModel):
+    token: str
+    new_password: str = Field(..., min_length=8)
 
 '''
 from datetime import datetime, timezone
