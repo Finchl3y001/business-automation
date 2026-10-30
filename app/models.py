@@ -26,7 +26,7 @@ class MemberRole(str, Enum):
     ADMIN = "admin"
     MEMBER = "member"
     OWNER = "owner"
-  
+    SUPERADMIN = "super_admin"
 
 class MembershipCreate(SQLModel):
     user_id: int
