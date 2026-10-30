@@ -44,3 +44,6 @@ def generate_reset_token() -> tuple[str, str]:
 def hash_token(raw_token: str) -> str:
     """Hashes the user-provided token to look it up in the database."""
     return hashlib.sha256(raw_token.encode()).hexdigest()
+
+def get_current_user():
+    pass

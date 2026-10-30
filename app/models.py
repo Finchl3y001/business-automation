@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 import secrets
 
 from pydantic import EmailStr
+from enum import Enum
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -21,10 +22,17 @@ class Membership(MembershipBase, table=True):
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class MemberRole(str, Enum):
+    ADMIN = "admin"
+    MEMBER = "member"
+    OWNER = "owner"
+  
+
 class MembershipCreate(SQLModel):
     user_id: int
     organization_id: int
-    role: str = Field(default="member", description="admin, user, member")
+    role: MemberRole = Field(default=MemberRole.MEMBER, description="owner, admin, member")
+
 
 class MembershipUpdate(SQLModel):
     role: str | None = None
@@ -72,10 +80,8 @@ class UserResponse(UserBase):
     created_at: datetime
 
 
-
 class OrganizationBase(SQLModel):
-    name: str
-    
+    name: str    
 
 class Organization(OrganizationBase, table=True):
     __tablename__ = "organizations"
