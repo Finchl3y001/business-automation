@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr, PostgresDsn
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -14,18 +14,22 @@ class Settings(BaseSettings):
     ASYNC_URL: str
 
     # SMTP Configuration
-    EMAIL_FROM: str
-    SMTP_HOST: str
-    SMTP_PORT: int     
-    SMTP_STARTTLS: bool
-    SMTP_USER: str
-    SMTP_PASSWORD: str    
+    EMAIL_FROM: str = "noreply@example.com"
+    VERIFY_EMAIL_URL: str = "http://localhost:8000/verify-email"
+    SMTP_HOST: str = "localhost"
+    SMTP_PORT: int = 587
+    SMTP_STARTTLS: bool = True
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
-#Used lru_cache so the file is read once from disk instead of on every request
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
-
 

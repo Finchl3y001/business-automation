@@ -119,6 +119,17 @@ class PasswordResetToken(SQLModel, table = True):
     expires_at: datetime
     used: bool = Field(default=False)
 
+
+class EmailVerificationToken(SQLModel, table=True):
+    __tablename__ = "email_verification_tokens"
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    token_hash: str = Field(unique=True, index=True)
+    expires_at: datetime
+    used: bool = Field(default=False)
+
+
 class ResetPasswordSchema(SQLModel):
     token: str
     new_password: str = Field(..., min_length=8)

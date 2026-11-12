@@ -24,8 +24,16 @@ from ..core.security import (
         hash_token
 )
 from ..database import sync_session
-from ..models import TokenResponse, User, UserCreate, UserResponse, PasswordResetToken, ResetPasswordSchema
-from ..services.email_utils import send_reset_email_task
+from ..models import (
+    TokenResponse,
+    User,
+    UserCreate,
+    UserResponse,
+    PasswordResetToken,
+    EmailVerificationToken,
+    ResetPasswordSchema,
+)
+from ..services.email_utils import send_reset_email_task, send_verification_email_task
 
 # For testing locally, the default in-memory storage works fine. 
 # When deploying to production (e.g., behind multiple server instances or containers), change your initializer to point to Redis so your rate limits sync globally across all running instances
@@ -40,6 +48,8 @@ router = APIRouter(tags=["Authentication"])
 def register_user(
     request: Request,
     user: UserCreate,
+    background_tasks: BackgroundTasks,
+    settings: Annotated[Settings, Depends(get_settings)],
     session: Session = Depends(sync_session)):
         statement = select(User).where((User.email == user.email) | (User.username == user.username))
         existing_user = session.exec(statement).first()
@@ -57,16 +67,25 @@ def register_user(
             ])
         db_user = User.model_validate(user)
         db_user.password = hash_password(user.password)
-        db_user.is_active = True 
-        
-        #Method 2 
-        #user_data = user.model_dump(exclude={"password"})
-        #db_user = User(**user_data)
-        #db_user.password = hash_password(user.password)
+        db_user.is_active = True
+        db_user.is_verified = False
 
         session.add(db_user)
         session.commit()
         session.refresh(db_user)
+
+        raw_token, token_hash = generate_reset_token()
+        expires_at = datetime.now(UTC) + timedelta(days=1)
+        verification_entry = EmailVerificationToken(
+            user_id=db_user.id,
+            token_hash=token_hash,
+            expires_at=expires_at,
+        )
+        session.add(verification_entry)
+        session.commit()
+
+        verification_link = f"{settings.VERIFY_EMAIL_URL}?token={raw_token}"
+        background_tasks.add_task(send_verification_email_task, db_user.email, verification_link, settings)
 
         return db_user
 
@@ -188,6 +207,38 @@ def logout(response: Response):
     )
 
     return {"Message": "Logged out successfully!"}
+
+@router.get("/verify-email")
+@limiter.limit("5/minute")
+def verify_email(
+    request: Request,
+    token: str,
+    session: Session = Depends(sync_session),
+):
+    incoming_hash = hash_token(token)
+    statement = select(EmailVerificationToken).where(EmailVerificationToken.token_hash == incoming_hash)
+    token_record = session.exec(statement).first()
+
+    if not token_record or token_record.used:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired verification token.")
+
+    if datetime.now(UTC) > token_record.expires_at.replace(tzinfo=UTC):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired verification token.")
+
+    user = session.get(User, token_record.user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    user.is_verified = True
+    token_record.used = True
+
+    session.exec(update(EmailVerificationToken).where(EmailVerificationToken.user_id == user.id).values(used=True))
+    session.add(user)
+    session.add(token_record)
+    session.commit()
+
+    return {"message": "Email verified successfully."}
+
 
 @router.post("/password-reset/request")
 @limiter.limit("3/hour") # Restrict password reset spamming
