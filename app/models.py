@@ -1,13 +1,10 @@
-from datetime import UTC, datetime, timedelta
-import secrets
+from datetime import UTC, datetime
 
 from pydantic import EmailStr
-from enum import Enum
 from sqlmodel import Field, Relationship, SQLModel
 
+from .schemas import MembershipBase, OrganizationBase, UserBase
 
-class MembershipBase(SQLModel):
-    role: str # admin, user, member
 
 class Membership(MembershipBase, table=True):
     # SQLModel normally generates table name based on the model but you can explicitly configure as below
@@ -21,32 +18,6 @@ class Membership(MembershipBase, table=True):
     #created_at: str
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
-
-class MemberRole(str, Enum):
-    ADMIN = "admin"
-    MEMBER = "member"
-    OWNER = "owner"
-    SUPERADMIN = "super_admin"
-
-class MembershipCreate(SQLModel):
-    user_id: int
-    organization_id: int
-    role: MemberRole = Field(default=MemberRole.MEMBER, description="owner, admin, member")
-
-
-class MembershipUpdate(SQLModel):
-    role: str | None = None
-
-class MembershipResponse(MembershipBase):
-    id: int
-    user_id: int
-    organization_id: int
-    created_at: datetime
-
-
-class UserBase(SQLModel):
-    username: str
-    email: EmailStr
 
 class User(UserBase, table = True):
     __tablename__ = "users"
@@ -64,25 +35,6 @@ class User(UserBase, table = True):
 
     organizations: list["Organization"] = Relationship(back_populates="users", link_model=Membership)
 
-class UserCreate(SQLModel):
-    #app level validation rules belong here
-    username: str = Field(..., min_length=3, max_length=50)
-    email: EmailStr 
-    password: str = Field(..., min_length=8)
-
-class UserUpdate(SQLModel):
-    username: str | None = Field(default=None, min_length=3, max_length=50)
-    email: EmailStr | None = None
-    password: str | None = Field(default=None, min_length=8)
-
-class UserResponse(UserBase):
-    id: int
-    created_at: datetime
-
-
-class OrganizationBase(SQLModel):
-    name: str    
-
 class Organization(OrganizationBase, table=True):
     __tablename__ = "organizations"
 
@@ -94,20 +46,6 @@ class Organization(OrganizationBase, table=True):
     #created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None))
 
     users: list["User"] = Relationship(back_populates="organizations", link_model=Membership)
-
-class OrganizationCreate(OrganizationBase):
-    pass
-
-class OrganizationUpdate(SQLModel):
-    name: str | None = None
-
-class OrganizationResponse(OrganizationBase):
-    id: int
-    created_at: datetime
-
-class TokenResponse(SQLModel):
-    access_token: str
-    token_type: str = "bearer"
 
 
 class PasswordResetToken(SQLModel, table = True):
@@ -130,9 +68,18 @@ class EmailVerificationToken(SQLModel, table=True):
     used: bool = Field(default=False)
 
 
-class ResetPasswordSchema(SQLModel):
-    token: str
-    new_password: str = Field(..., min_length=8)
+class Workflow(SQLModel, table=True):
+    __tablename__ = "workflows"
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str
+    description: str | None = None
+    is_active: bool = Field(default=True)
+    created_at: datetime = Field(default_factory=datetime.timezone.utc.now)
+    updated_at: datetime = Field(
+        default_factory=datetime.timezone.utc.now,
+        sa_column_kwargs={"onupdate": datetime.timezone.utc.now}
+    )
 
 '''
 from datetime import datetime, timezone

@@ -5,7 +5,13 @@ from sqlmodel import Session, select
 from typing import Annotated
 
 from ..database import async_session, sync_session
-from ..models import Organization, OrganizationCreate, OrganizationResponse, MembershipCreate, MemberRole, User, Membership
+from ..models import Organization, User, Membership
+from ..schemas import (
+    MemberRole,
+    MembershipCreate,
+    OrganizationCreate,
+    OrganizationResponse,
+)
 from ..core.security import get_current_user
 
 router =APIRouter(tags=["Organizations"], prefix="/organizations")
@@ -68,4 +74,3 @@ async def get_active_organization(
 
     org = session.get(Organization, x_organization_id)
     return org
-

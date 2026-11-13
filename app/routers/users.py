@@ -8,7 +8,8 @@ from ..core.security import (
     oauth2_scheme,
 )
 from ..database import async_session
-from ..models import User, UserResponse
+from ..models import User
+from ..schemas import UserResponse
 
 router = APIRouter(tags=["Users"])
 

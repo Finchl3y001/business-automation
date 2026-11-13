@@ -4,12 +4,10 @@ from sqlmodel import Session, select
 from ..database import sync_session
 from ..models import (
     Membership,
-    MembershipCreate,
-    MembershipResponse,
-    MembershipUpdate,
     Organization,
     User,
 )
+from ..schemas import MembershipCreate, MembershipResponse, MembershipUpdate
 
 router = APIRouter(prefix="/memberships", tags=["Memberships"])
 

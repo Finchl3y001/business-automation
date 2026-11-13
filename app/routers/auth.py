@@ -25,14 +25,11 @@ from ..core.security import (
 )
 from ..database import sync_session
 from ..models import (
-    TokenResponse,
     User,
-    UserCreate,
-    UserResponse,
     PasswordResetToken,
     EmailVerificationToken,
-    ResetPasswordSchema,
 )
+from ..schemas import ResetPasswordSchema, TokenResponse, UserCreate, UserResponse
 from ..services.email_utils import send_reset_email_task, send_verification_email_task
 
 # For testing locally, the default in-memory storage works fine. 
