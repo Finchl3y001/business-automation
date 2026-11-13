@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, create_engine
 from .core.config import Settings, get_settings
 
 settings = get_settings()
@@ -18,11 +18,6 @@ async def async_session():
     async with AsyncSession(async_engine, expire_on_commit=False) as session:
         yield session
 
-def create_db_and_tables():
-    SQLModel.metadata.create_all(sync_engine)
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    create_db_and_tables()
     yield
-
