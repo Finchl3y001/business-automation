@@ -75,11 +75,14 @@ class Workflow(SQLModel, table=True):
     name: str
     description: str | None = None
     is_active: bool = Field(default=True)
-    created_at: datetime = Field(default_factory=datetime.timezone.utc.now)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))    
     updated_at: datetime = Field(
-        default_factory=datetime.timezone.utc.now,
-        sa_column_kwargs={"onupdate": datetime.timezone.utc.now}
+        default_factory=lambda: datetime.now(UTC),
+        sa_column_kwargs={"onupdate": lambda: datetime.now(UTC)},
     )
+
+
+
 
 '''
 from datetime import datetime, timezone
