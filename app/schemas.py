@@ -82,13 +82,43 @@ class ResetPasswordSchema(SQLModel):
     new_password: str = Field(..., min_length=8)
 
 
-class WorkflowCreate(SQLModel):
+'''
+For each workflow, store:
+
+- A unique ID and organization ID.
+- Name and description.
+- Trigger type and configuration.
+- Ordered action steps and their configuration.
+- Status: draft, active, or inactive.
+- Definition version.
+- Creator and last editor.
+- Creation and update timestamps.
+'''
+
+class WorkflowBase(SQLModel):
     name: str
     description: str | None = None
-    is_active: bool = True
+    trigger_type: str
+    trigger_config: dict | None = None
+    action_steps: list[dict] | None = None
+    status: str = Field(default="draft")  # draft, active, inactive
 
+class WorkflowCreate(WorkflowBase):
+    pass
 
 class WorkflowUpdate(SQLModel):
     name: str | None = None
     description: str | None = None
-    is_active: bool | None = None
+    trigger_type: str | None = None
+    trigger_config: dict | None = None
+    action_steps: list[dict] | None = None
+    status: str | None = None
+
+#Validate workflow definitions before activation. A workflow containing an unsupported action, missing required configuration, invalid step references, or an invalid trigger must not be activated.
+class Workflow_Validator:
+    @staticmethod
+    def validate_workflow(workflow: "WorkflowUpdate"):
+        # Implement validation logic here
+        # For example, check if the trigger type is supported, if required fields are present, etc.
+        # Raise ValueError with a descriptive message if validation fails
+        pass

@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from pydantic import EmailStr
 from sqlmodel import Field, Relationship, SQLModel
 
-from .schemas import MembershipBase, OrganizationBase, UserBase
+from .schemas import MembershipBase, OrganizationBase, UserBase, WorkflowBase
 
 
 class Membership(MembershipBase, table=True):
@@ -68,19 +68,19 @@ class EmailVerificationToken(SQLModel, table=True):
     used: bool = Field(default=False)
 
 
-class Workflow(SQLModel, table=True):
+class Workflow(WorkflowBase, table=True):
     __tablename__ = "workflows"
 
     id: int | None = Field(default=None, primary_key=True)
-    name: str
+    organization_id: int = Field(foreign_key="organizations.id", index=True)
+    name: str = Field(unique=True, index=True)
     description: str | None = None
-    is_active: bool = Field(default=True)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))    
+    is_active: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),
         sa_column_kwargs={"onupdate": lambda: datetime.now(UTC)},
     )
-
 
 
 
